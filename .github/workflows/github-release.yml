@@ -1,0 +1,127 @@
+name: GitHub Release
+
+# Creates the GitHub Release of a published release tag <upstream
+# time>.aursu.<N>: title "<tag> — <summary>", text from
+# fork/releases/<tag>.md (summary line, then the text), then the image with
+# the digest the registry serves. Called by release-image.yml after the image
+# is published; run by hand to create, or with "update" to rewrite, the
+# Release of an older tag. fork/notes/02-release-build.md.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, <YYYY-MM-DDTHH-MM-SSZ>.aursu.<N>
+        required: true
+        type: string
+      latest:
+        description: Mark it as the latest release
+        required: false
+        type: boolean
+        default: true
+      update:
+        description: Rewrite the title and text of an existing Release
+        required: false
+        type: boolean
+        default: false
+
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, <YYYY-MM-DDTHH-MM-SSZ>.aursu.<N>
+        required: true
+        type: string
+      latest:
+        description: Mark it as the latest release
+        required: false
+        type: boolean
+        default: false
+      update:
+        description: Rewrite the title and text of an existing Release
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/aursu/kes
+
+jobs:
+  release:
+    name: Create the GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the GitHub Release
+    steps:
+      # The triggering ref: the tag's commit when called for a tag push,
+      # the default branch when run by hand. fork/releases/ is read from it.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Release text
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z\.aursu\.[0-9]+$ ]] ||
+            { echo "::error::tag $TAG is not <YYYY-MM-DDTHH-MM-SSZ>.aursu.<N>"; exit 1; }
+          # The tag must exist and be annotated, as a release tag is.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          [[ $(git cat-file -t "$TAG") == tag ]] ||
+            { echo "::error::$TAG is not an annotated tag"; exit 1; }
+          text="fork/releases/$TAG.md"
+          [[ -f $text ]] || { echo "::error::no release text $text"; exit 1; }
+          summary="$(head -n 1 "$text")"
+          [[ -n $summary ]] || { echo "::error::$text: empty summary line"; exit 1; }
+          echo "$TAG — $summary" >"$RUNNER_TEMP/title"
+          # A Release names only an image that is there.
+          digest="$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          [[ $digest == sha256:* ]] || { echo "::error::no image $IMAGE:$TAG"; exit 1; }
+          {
+            tail -n +2 "$text" | sed '/./,$!d'
+            echo
+            echo "---"
+            echo
+            echo "**Image:** \`$IMAGE:$TAG\`, digest \`$digest\` (linux/amd64)."
+            echo
+            echo '```'
+            echo "docker pull $IMAGE:$TAG"
+            echo '```'
+            echo
+            echo "**Binaries:** \`kes-linux-amd64\` and \`kes-linux-arm64\` below, each with"
+            echo "\`.sha256sum\` and a minisign signature \`.minisig\` (key ID \`2E3AFDFB5DE980EF\`,"
+            echo "public key \`RWTvgOld+/06Lrk1N2l2Xl/dlFuXqfNFB94zvnrREww9vLNQix3OIt16\`)."
+            echo
+            echo "\`:latest\` points to the newest release, not necessarily this one."
+            echo "What each change did and why: [fork/notes/](https://github.com/$GITHUB_REPOSITORY/tree/$TAG/fork/notes)."
+          } >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/title" "$RUNNER_TEMP/notes.md"
+
+      - name: Create
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          LATEST: ${{ inputs.latest }}
+          UPDATE: ${{ inputs.update }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [[ $UPDATE != true ]]; then
+              echo "::notice::the GitHub Release $TAG exists; left as it is (update not set)"
+              exit 0
+            fi
+            latest=()
+            [[ $LATEST == true ]] && latest=(--latest)
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$(cat "$RUNNER_TEMP/title")" \
+              --notes-file "$RUNNER_TEMP/notes.md" "${latest[@]}"
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$(cat "$RUNNER_TEMP/title")" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest="$LATEST"

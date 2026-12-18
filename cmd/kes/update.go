@@ -16,7 +16,9 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime"
+	"strconv"
 	"time"
 
 	"aead.dev/mem"
@@ -43,13 +45,55 @@ Options:
                              verify the binary signature.
     -h, --help               Print command line options.
 
+Releases are those of github.com/aursu/minio-kes, linux-amd64 and
+linux-arm64, signed with the fork's release key.
+
 Examples:
     $ kes update
-    $ kes update v0.21.0
-    $ kes update -o ./kes-darwin-arm64 --os darwin --arch arm64
+    $ kes update 2025-03-12T09-35-18Z.aursu.1
+    $ kes update -o ./kes-linux-arm64 --os linux --arch arm64
 `
 
-const defaultMinisignKey = "RWTx5Zr1tiHQLwG9keckT0c45M3AGeHD6IvimQHpyRywVWGbP1aVSGav"
+// defaultMinisignKey is the public half of the fork's release key (key ID
+// 2E3AFDFB5DE980EF), the key aursu/minio and aursu/mc sign with.
+// fork/notes/03-update-from-fork-releases.md.
+const defaultMinisignKey = "RWTvgOld+/06Lrk1N2l2Xl/dlFuXqfNFB94zvnrREww9vLNQix3OIt16"
+
+// A release tag of the fork: the upstream release it is built from, then
+// .aursu.<N>. The tag goes into the download URL, so nothing else passes.
+var releaseTagRegexp = regexp.MustCompile(`^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z)\.aursu\.([0-9]+)$`)
+
+// releaseTag is a parsed release tag: releases of one upstream time are
+// ordered by N.
+type releaseTag struct {
+	name     string
+	upstream time.Time
+	n        int
+}
+
+func parseReleaseTag(s string) (releaseTag, error) {
+	m := releaseTagRegexp.FindStringSubmatch(s)
+	if m == nil {
+		return releaseTag{}, fmt.Errorf("'%s' is not a release tag <YYYY-MM-DDTHH-MM-SSZ>.aursu.<N>", s)
+	}
+	upstream, err := time.Parse("2006-01-02T15-04-05Z", m[1])
+	if err != nil {
+		return releaseTag{}, fmt.Errorf("'%s' is not a release tag: %v", s, err)
+	}
+	n, err := strconv.Atoi(m[2])
+	if err != nil {
+		return releaseTag{}, fmt.Errorf("'%s' is not a release tag: %v", s, err)
+	}
+	return releaseTag{name: s, upstream: upstream, n: n}, nil
+}
+
+// after reports whether t is a later release than u.
+func (t releaseTag) after(u releaseTag) bool {
+	if !t.upstream.Equal(u.upstream) {
+		return t.upstream.After(u.upstream)
+	}
+	return t.n > u.n
+}
 
 func updateCmd(args []string) {
 	cmd := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -85,10 +129,7 @@ func updateCmd(args []string) {
 		cli.Fatalf("cannot update to a '%s' binary on %s-%s. Use '--output'", archFlag, runtime.GOOS, runtime.GOARCH)
 	}
 
-	const (
-		Latest      = "latest"
-		DownloadURL = "https://github.com/minio/kes/releases/download/%s/kes-%s-%s"
-	)
+	const Latest = "latest"
 	var publicKey minisign.PublicKey
 	if err := publicKey.UnmarshalText([]byte(minisignKey)); err != nil {
 		cli.Fatalf("failed to parse public key: %v", err)
@@ -119,15 +160,14 @@ func updateCmd(args []string) {
 		},
 	}
 
-	releaseTagFormat := "2006-01-02T15-04-05Z"
 	// First, we check what's the latest version and do some
 	// version comparison - i.e. are we already running the
 	// latest version, are we downgrading, etc.
-	var version time.Time
+	var version releaseTag
 	if n := cmd.NArg(); n == 0 || n == 1 && cmd.Arg(0) == Latest {
 		const (
 			MaxBody   = 5 * mem.MiB
-			LatestURL = "https://api.github.com/repos/minio/kes/releases/latest"
+			LatestURL = "https://api.github.com/repos/aursu/minio-kes/releases/latest"
 			Tag       = "tag_name"
 		)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, LatestURL, nil)
@@ -146,39 +186,39 @@ func updateCmd(args []string) {
 		}
 		tag, ok := response[Tag].(string)
 		if !ok {
-			cli.Fatalf("failed to download KES release information: invalid release tag '%v", response[Tag])
+			cli.Fatalf("failed to download KES release information: invalid release tag '%v'", response[Tag])
 		}
-		version, err = time.Parse(releaseTagFormat, tag)
+		version, err = parseReleaseTag(tag)
 		if err != nil {
-			cli.Fatalf("failed to parse KES release information: invalid release tag '%s': %v", tag, err)
+			cli.Fatalf("failed to parse KES release information: %v", err)
 		}
 	} else {
-		v, err := time.Parse(releaseTagFormat, cmd.Arg(0))
+		v, err := parseReleaseTag(cmd.Arg(0))
 		if err != nil {
-			cli.Fatalf("invalid release version '%s': %v", cmd.Arg(0), err)
+			cli.Fatalf("invalid release version: %v", err)
 		}
 		version = v
 	}
 
 	info, _ := sys.ReadBinaryInfo()
-	if cv, err := time.Parse(releaseTagFormat, info.Version); err == nil {
-		switch version.After(cv) {
+	if cv, err := parseReleaseTag(info.Version); err == nil {
+		switch version.after(cv) {
 		case true:
-			cli.Println(fmt.Sprintf("Upgrading from '%v' to '%v'", cv, version))
+			cli.Println(fmt.Sprintf("Upgrading from '%s' to '%s'", cv.name, version.name))
 		case false:
 			if !downgrade {
-				cli.Println(fmt.Sprintf("Already on latest version %v", cv.Format(releaseTagFormat)))
+				cli.Println(fmt.Sprintf("Already on latest version %s", cv.name))
 				return
 			}
-			cli.Println(fmt.Sprintf("Downgrading from '%v' to '%v'", cv, version))
+			cli.Println(fmt.Sprintf("Downgrading from '%s' to '%s'", cv.name, version.name))
 		}
 	}
 
 	// We have to download the KES binary and the corresponding minisign signature
 	// file. We start with the signature.
 	binaryURL, err := url.JoinPath(
-		"https://github.com/minio/kes/releases/download/",
-		fmt.Sprintf("v%v", version),
+		"https://github.com/aursu/minio-kes/releases/download/",
+		version.name,
 		fmt.Sprintf("kes-%s-%s", osFlag, archFlag),
 	)
 	if err != nil {
@@ -263,7 +303,7 @@ func updateCmd(args []string) {
 	}
 	cli.Println(fmt.Sprintf("Downloaded KES binary in %0.1f seconds", time.Since(startTime).Seconds()))
 	cli.Println()
-	cli.Println(fmt.Sprintf("Updated to KES v%v", version))
+	cli.Println(fmt.Sprintf("Updated to KES %s", version.name))
 }
 
 type minisignVerifier struct {

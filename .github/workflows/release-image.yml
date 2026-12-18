@@ -1,0 +1,142 @@
+name: Release image
+
+# Builds Dockerfile.release, checks the image (version stamp, smoke test with
+# MinIO through KES) and, for a release tag, publishes it to ghcr.io/aursu/kes.
+# fork/notes/02-release-build.md.
+#
+#   tag <upstream time>.aursu.N   -> build, check, push :<tag> and :latest,
+#                                    then the GitHub Release (github-release.yml)
+#                                    and its binaries (release-binaries.yml)
+#   pull request into fork        -> build and check only
+on:
+  push:
+    tags:
+      - "*.aursu.*"
+
+  pull_request:
+    branches:
+      - fork
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/aursu/kes
+  TEST_TAG: local/kes:ci
+
+jobs:
+  image:
+    name: Build, check, publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io/aursu/kes (tag builds only)
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A tag is the release name; anything else is a development build. A
+      # release tag needs its GitHub Release text (fork/releases/README.md),
+      # checked here, before anything is published.
+      - name: Release name
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=""
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            release="$GITHUB_REF_NAME"
+            [[ $release =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z\.aursu\.[0-9]+$ ]] ||
+              { echo "::error::tag $release is not <YYYY-MM-DDTHH-MM-SSZ>.aursu.<N>"; exit 1; }
+            text="fork/releases/$release.md"
+            [[ -s $text && -n $(head -n 1 "$text") ]] ||
+              { echo "::error file=$text::no release text, or its summary line is empty"; exit 1; }
+          fi
+          echo "release=$release" >>"$GITHUB_OUTPUT"
+          echo "release: ${release:-<development build>}"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.release
+          platforms: linux/amd64
+          build-args: RELEASE=${{ steps.release.outputs.release }}
+          tags: ${{ env.TEST_TAG }}
+          load: true
+          cache-from: type=gha,scope=release-image
+          cache-to: type=gha,scope=release-image,mode=max
+
+      # "Version    <tag> commit=<commit>"; a development build has the
+      # commit time as version.
+      - name: Version stamp
+        shell: bash
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -euo pipefail
+          docker run --rm "$TEST_TAG" --version
+          read -r label version commit _ < <(docker run --rm "$TEST_TAG" --version | head -n 1)
+          [[ $label == Version && $commit == "commit=$GITHUB_SHA" ]] ||
+            { echo "::error::expected: Version <version> commit=$GITHUB_SHA"; exit 1; }
+          if [[ -n $RELEASE && $version != "$RELEASE" ]]; then
+            echo "::error::version $version, expected $RELEASE"; exit 1
+          fi
+
+      - name: Smoke test with MinIO
+        run: fork/test/bin/image-smoke.sh "$TEST_TAG"
+
+      - name: Log in to ghcr.io
+        if: steps.release.outputs.release != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image pushed is the image checked above, not a rebuild.
+      - name: Publish
+        if: steps.release.outputs.release != ''
+        shell: bash
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -euo pipefail
+          for tag in "$RELEASE" latest; do
+            docker tag "$TEST_TAG" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+
+  # The Release page entry for the published tag (github-release.yml).
+  github-release:
+    name: GitHub Release
+    needs: image
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write # create the GitHub Release
+    uses: ./.github/workflows/github-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+      latest: true
+
+  # kes-linux-amd64 and kes-linux-arm64 on the Release page (release-binaries.yml).
+  binaries:
+    name: Release binaries
+    needs: github-release
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write # upload Release assets
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit # MINISIGN_SECRET_KEY

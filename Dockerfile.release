@@ -1,0 +1,79 @@
+# Release image of the fork (ghcr.io/aursu/kes), linux/amd64, and the
+# release binaries kes-linux-amd64 and kes-linux-arm64 (target "dist").
+#
+# Layout, entrypoint and command are those of the last official image,
+# quay.io/minio/kes:2025-03-12T09-35-18Z: /kes, /LICENSE, /CREDITS, the CA
+# bundle, port 7373, ENTRYPOINT ["/kes"]. The Operator runs it with its own
+# arguments ("server --config=..."). Upstream built it with goreleaser on
+# unpinned ubi9 images and Go 1.24; here Go and both Rocky Linux images are
+# pinned by digest. fork/notes/02-release-build.md.
+#
+#   docker build -f Dockerfile.release \
+#     --build-arg RELEASE=2025-03-12T09-35-18Z.aursu.1 -t <tag> .
+#
+# Without RELEASE the version is the commit time, as upstream's. The
+# commit comes from .git (go build -buildvcs), so the build context keeps it.
+
+FROM quay.io/rockylinux/rockylinux:9.9-minimal@sha256:96aef88435673089451d3ca68780d3f68936f19a03b15b685bff54e55b6ef3a5 AS ca
+
+FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
+
+# <upstream release time>.aursu.<N>, e.g. 2025-03-12T09-35-18Z.aursu.1
+ARG RELEASE=""
+
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+
+WORKDIR /src
+COPY . .
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    git config --global --add safe.directory /src; \
+    for arch in amd64 arm64; do \
+        GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=true \
+            -ldflags "-s -w -X github.com/minio/kes/internal/sys.ReleaseTag=$RELEASE" \
+            -o /out/dist/kes-linux-$arch ./cmd/kes; \
+    done; \
+    install -D -m 0755 /out/dist/kes-linux-"$(go env GOARCH)" /out/bin/kes; \
+    /out/bin/kes --version
+
+COPY --from=ca /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /out/ca-trust/tls-ca-bundle.pem
+RUN chmod 0444 /out/ca-trust/tls-ca-bundle.pem && \
+    install -D -m 0664 CREDITS /out/licenses/CREDITS && \
+    install -D -m 0664 LICENSE /out/licenses/LICENSE
+
+# The release binaries, the same build as the image's kes (release-binaries.yml):
+#   docker build -f Dockerfile.release --target dist --output type=local,dest=dist .
+FROM scratch AS dist
+COPY --from=build /out/dist/ /
+
+# Rocky Linux rebuilds 9-ubi-micro every week (Sundays, about 08:30 UTC)
+# and the registry stops serving the previous digest: a release build after
+# that fails with "not found" until this digest is bumped.
+FROM quay.io/rockylinux/rockylinux:9-ubi-micro@sha256:5a63da5cd911d7d257180778b664e5dc6af2cda4d6c97488be4c3c5a70216a99
+
+ARG RELEASE=""
+
+LABEL name="kes" \
+      version="${RELEASE}" \
+      release="${RELEASE}" \
+      summary="KES is a cloud-native distributed key management and encryption server designed to build zero-trust infrastructures at scale." \
+      description="KES is a stateless and distributed key-management system for high-performance applications." \
+      org.opencontainers.image.title="kes" \
+      org.opencontainers.image.description="KES is a stateless and distributed key-management system for high-performance applications." \
+      org.opencontainers.image.source="https://github.com/aursu/minio-kes" \
+      org.opencontainers.image.url="https://github.com/aursu/minio-kes" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.version="${RELEASE}" \
+      org.opencontainers.image.vendor="" \
+      org.opencontainers.image.authors=""
+
+COPY --from=build /out/ca-trust/ /etc/pki/ca-trust/extracted/pem/
+COPY --from=build /out/licenses/LICENSE /out/licenses/CREDITS /
+COPY --from=build /out/bin/kes /kes
+
+EXPOSE 7373
+
+ENTRYPOINT ["/kes"]
+CMD ["kes"]

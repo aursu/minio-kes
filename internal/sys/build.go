@@ -12,6 +12,15 @@ import (
 	"sync"
 )
 
+// ReleaseTag is the release tag of this binary, <time>.aursu.<N>, set when
+// the fork's release is built:
+//
+//	go build -ldflags "-X github.com/minio/kes/internal/sys.ReleaseTag=<tag>"
+//
+// When it is set, it is the binary's version; otherwise the version is the
+// commit time, as upstream had it. fork/notes/02-release-build.md.
+var ReleaseTag string
+
 // BinaryInfo contains build information about a Go binary.
 type BinaryInfo struct {
 	Version  string // The version of this binary
@@ -55,6 +64,9 @@ var readBinaryInfo = sync.OnceValues[BinaryInfo, error](func() (BinaryInfo, erro
 		case CompilerKey:
 			binaryInfo.Compiler = setting.Value
 		}
+	}
+	if ReleaseTag != "" {
+		binaryInfo.Version = ReleaseTag
 	}
 	return binaryInfo, nil
 })
