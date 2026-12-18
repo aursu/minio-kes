@@ -1,3 +1,8 @@
+> **aursu/minio-kes** is a maintained fork of the archived minio/kes: images
+> `ghcr.io/aursu/kes`, signed binaries on the
+> [Releases](https://github.com/aursu/minio-kes/releases) page. What it changes
+> and how it is released: [fork/README.md](fork/README.md).
+
 <p align="center">
   <img src='.github/logo.svg?sanitize=true' width='55%'>
 </p>
