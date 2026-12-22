@@ -49,3 +49,4 @@ commit.
 | 01 | [CI baseline: Go 1.27.5, vulnerable modules updated, lint on golangci-lint v2](notes/01-ci-baseline.md) |
 | 02 | [release build: image, binaries, version, smoke test](notes/02-release-build.md) |
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
+| 08 | [refused config sections, `--dev` on localhost, help texts, the sample config](notes/08-small-items-and-unsupported-sections.md) |

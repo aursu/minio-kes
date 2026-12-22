@@ -160,6 +160,13 @@ func (f *File) TLSConfig() (*tls.Config, error) {
 // the File. It connects to the KeyStore using the given
 // context.
 func (f *File) Config(ctx context.Context) (*kes.Config, error) {
+	// TLS proxies are parsed but nothing has used them since upstream
+	// #414: every request through one was refused. Refuse the config
+	// instead (fork note 08). A forwarding header alone does nothing.
+	if f.TLS != nil && len(f.TLS.Proxies) > 0 {
+		return nil, errors.New("kesconf: tls.proxy is not supported: connect clients to the KES server directly and remove tls.proxy.identities")
+	}
+
 	conf := &kes.Config{
 		Admin: f.Admin,
 	}
