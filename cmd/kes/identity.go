@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
@@ -519,24 +520,19 @@ func infoIdentityCmd(args []string) {
 			fmt.Println(faint.Render(fmt.Sprintf("%-11s", "Created By")), info.CreatedBy)
 		}
 		if info.Policy != "" {
-			year, month, day := policy.CreatedAt.Date()
-			hour, minute, sec := policy.CreatedAt.Clock()
-
+			// The rules are the keys of the maps; the self-describe API
+			// sends no creation time of the policy (fork note 06).
 			fmt.Println()
 			fmt.Println(faint.Render(fmt.Sprintf("%-11s", "Policy")), policyStyle.Render(info.Policy))
-			fmt.Println(
-				faint.Render(fmt.Sprintf("%-11s", "Created At")),
-				fmt.Sprintf("%04d-%02d-%02d %02d:%02d:%02d", year, month, day, hour, minute, sec),
-			)
 			if len(policy.Allow) > 0 {
 				fmt.Println(faint.Render(fmt.Sprintf("%-11s", "Allow")))
-				for _, allow := range policy.Allow {
+				for _, allow := range slices.Sorted(maps.Keys(policy.Allow)) {
 					fmt.Println(fmt.Sprintf("%-11s", " "), dotAllowStyle.Render("·"), allow)
 				}
 			}
 			if len(policy.Deny) > 0 {
 				fmt.Println(faint.Render(fmt.Sprintf("%-11s", "Deny")))
-				for _, deny := range policy.Deny {
+				for _, deny := range slices.Sorted(maps.Keys(policy.Deny)) {
 					fmt.Println(fmt.Sprintf("%-11s", " "), dotDenyStyle.Render("·"), deny)
 				}
 			}

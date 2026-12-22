@@ -1088,7 +1088,8 @@ func (s *Server) selfDescribeIdentity(resp *api.Response, req *api.Request) {
 		return
 	}
 
-	info, ok := state.Identities[kes.Identity(req.Resource)]
+	// The identity of the client's certificate: the path names none (fork note 06).
+	info, ok := state.Identities[req.Identity]
 	if !ok {
 		resp.Failr(kes.ErrIdentityNotFound)
 		return
@@ -1107,13 +1108,9 @@ func (s *Server) selfDescribeIdentity(resp *api.Response, req *api.Request) {
 		Identity:  req.Identity.String(),
 		CreatedAt: state.StartTime,
 		CreatedBy: state.Admin.String(),
-		Policy: &api.ReadPolicyResponse{
-			Name:      info.Name,
-			Allow:     allow,
-			Deny:      deny,
-			CreatedAt: state.StartTime,
-			CreatedBy: state.Admin.String(),
-		},
+		Policy:    info.Name,
+		Allow:     allow,
+		Deny:      deny,
 	})
 }
 
