@@ -70,6 +70,11 @@ func TestLogStreams(t *testing.T) {
 	if ev := audit.Event(); ev.APIPath != "/v1/key/create/my-key" || ev.StatusCode != 200 {
 		t.Fatalf("audit event: got path %q code %d", ev.APIPath, ev.StatusCode)
 	}
+	// In nanoseconds: a request takes at least a microsecond. In milliseconds
+	// a fast request was 0, read by kms-go as 0ns.
+	if rt := audit.Event().ResponseTime; rt < time.Microsecond || rt > time.Minute {
+		t.Fatalf("audit event: response time %v", rt)
+	}
 
 	if err = client.CreateKey(ctx, "broken"); err == nil {
 		t.Fatal("create broken: no error")

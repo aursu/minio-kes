@@ -139,7 +139,7 @@ type AuditLogRequest struct {
 // AuditLogResponse describes a server response in an AuditLogEvent.
 type AuditLogResponse struct {
 	StatusCode int   `json:"code"`
-	Time       int64 `json:"time"` // In microseconds
+	Time       int64 `json:"time"` // In nanoseconds: kms-go decodes a time.Duration (fork note 07)
 }
 
 // ErrorLogEvent is sent to clients (as stream of events) when they subscribe to the ErrorLog API.

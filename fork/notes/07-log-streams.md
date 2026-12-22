@@ -24,22 +24,22 @@ defects, both inherited from upstream:
   client.
 - `logError` and `logAudit` flush the response after `WriteHeader`.
 
-## Seen, not changed
+## The response time of an audit event in nanoseconds
 
-The audit event's `response.time` is the response time in milliseconds
-(`audit.go`, `Milliseconds()`), while kms-go `AuditStream` decodes it as a
-`time.Duration`, i.e. nanoseconds: `kes log --audit` would show `66ns` for 66
-ms. No client could have depended on either unit while the stream delivered
-nothing. Which side to change is a decision of its own; it stays in the
-backlog.
+The audit event's `response.time` was the response time in milliseconds
+(`audit.go`, `Milliseconds()`), its comment in `internal/api` said
+microseconds, and kms-go `AuditStream` decodes it as a `time.Duration`, i.e.
+nanoseconds: `kes log --audit` would have shown `66ns` for 66 ms. It is now
+in nanoseconds, the unit of the only client (decision of 2026-12-22). No
+client could have depended on the old unit: the stream delivered nothing.
 
 ## Tests
 
 On the build host, `golang:1.27.5`:
 
 - `TestLogStreams` (`log_streams_test.go`): subscribes to both streams with
-  the kms-go client, creates a key (an audit event with its path and code 200)
-  and makes a test key store refuse another (an error event with its message).
+  the kms-go client, creates a key (an audit event with its path, code 200
+  and a response time between 1 µs and 1 min) and makes a test key store refuse another (an error event with its message).
   Each step fails after 5 s instead of hanging. On `fork` it fails at the
   subscription: the call does not return.
 - Live, this branch's binary, `curl` subscribed to both streams with the
