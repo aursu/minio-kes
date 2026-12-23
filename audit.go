@@ -182,7 +182,7 @@ func (a *auditLogger) Log(msg string, statusCode int, req *api.Request) {
 		},
 		Response: api.AuditLogResponse{
 			StatusCode: r.StatusCode,
-			Time:       r.ResponseTime.Milliseconds(),
+			Time:       r.ResponseTime.Nanoseconds(),
 		},
 	})
 }
