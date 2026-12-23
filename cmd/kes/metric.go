@@ -26,7 +26,7 @@ const metricCmdUsage = `Usage:
     kes metric [options]
 
 Options:
-    --rate                   Scrap rate when monitoring metrics. (default: 5s)
+    --rate                   Scrape rate when monitoring metrics. (default: 5s)
 
     -k, --insecure           Skip TLS certificate validation
     -h, --help               Print command line options.
@@ -40,7 +40,7 @@ func metricCmd(args []string) {
 		rate               time.Duration
 		insecureSkipVerify bool
 	)
-	cmd.DurationVar(&rate, "rate", 5*time.Second, "Scrap rate when monitoring metrics")
+	cmd.DurationVar(&rate, "rate", 5*time.Second, "Scrape rate when monitoring metrics")
 	cmd.BoolVarP(&insecureSkipVerify, "insecure", "k", false, "Skip TLS certificate validation")
 	if err := cmd.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
