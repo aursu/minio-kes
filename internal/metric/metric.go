@@ -260,6 +260,11 @@ func (w *eventCounterWriter) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
+// Unwrap returns the underlying ResponseWriter, so that
+// http.ResponseController can set the write deadline of a log stream
+// (fork note 09).
+func (w *eventCounterWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // Flush sends any buffered data to the client.
 //
 // This method will be called by http.ResponseController.

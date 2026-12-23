@@ -54,3 +54,4 @@ commit.
 | 06 | [self describe for every identity; the cache default for `unused`](notes/06-self-describe-and-cache-default.md) |
 | 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
 | 08 | [refused config sections, `--dev` on localhost, help texts, the sample config](notes/08-small-items-and-unsupported-sections.md) |
+| 09 | [a log stream subscriber never blocks the server](notes/09-log-stream-subscribers.md) |
