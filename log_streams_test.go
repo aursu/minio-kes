@@ -7,7 +7,11 @@ package kes
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,5 +97,108 @@ func TestLogStreams(t *testing.T) {
 	}
 	if msg := errs.Event().Message; !strings.Contains(msg, "create refused") {
 		t.Fatalf("error event: got %q", msg)
+	}
+}
+
+// createKeys creates workers*keys keys from workers goroutines and returns
+// when all are done. created counts the keys created so far.
+func createKeys(ctx context.Context, t *testing.T, client *kes.Client, workers, keys int, created *atomic.Int64) <-chan struct{} {
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for w := range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for k := range keys {
+				if err := client.CreateKey(ctx, fmt.Sprintf("key-%d-%d", w, k)); err != nil {
+					t.Errorf("create key-%d-%d: %v", w, k, err)
+					return
+				}
+				created.Add(1)
+			}
+		}()
+	}
+	go func() { wg.Wait(); close(done) }()
+	return done
+}
+
+// TestLogStreamConcurrentEvents checks that a subscriber of /v1/log/audit
+// receives every event, each whole, when requests log at the same time
+// (fork note 09). Before, the request goroutines wrote to the client
+// concurrently and the stream lost and cut events.
+func TestLogStreamConcurrentEvents(t *testing.T) {
+	ctx := testContext(t)
+	srv, url := startServer(ctx, nil)
+	defer srv.Close()
+	client := defaultClient(url)
+
+	var audit *kes.AuditStream
+	var err error
+	await(t, "subscribe to the audit log", 5*time.Second, func() { audit, err = client.AuditLog(ctx) })
+	if err != nil {
+		t.Fatalf("audit log: %v", err)
+	}
+	defer audit.Close()
+
+	const Workers, Keys = 16, 40
+	var created atomic.Int64
+	done := createKeys(ctx, t, client, Workers, Keys, &created)
+
+	seen := make(map[string]bool, Workers*Keys)
+	await(t, "the audit events", 30*time.Second, func() {
+		for len(seen) < Workers*Keys && audit.Next() {
+			seen[audit.Event().APIPath] = true
+		}
+	})
+	<-done
+	if len(seen) != Workers*Keys {
+		t.Fatalf("audit stream: %d of %d events, then: %v", len(seen), Workers*Keys, audit.Close())
+	}
+}
+
+// TestLogStreamStalledSubscriber checks that a subscriber of /v1/log/audit
+// that stops reading does not block the requests that log (fork note 09).
+// Before, once the connection's buffers were full, every key creation
+// waited for that subscriber.
+func TestLogStreamStalledSubscriber(t *testing.T) {
+	ctx := testContext(t)
+	srv, url := startServer(ctx, nil)
+	defer srv.Close()
+	client := defaultClient(url)
+
+	// The subscriber has its own connection with a 64 KiB HTTP/2 receive
+	// buffer, so its stream fills up after a few hundred events.
+	subscriber := defaultClient(url)
+	subscriber.HTTPClient.Transport.(*http.Transport).HTTP2 = &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 64 << 10,
+		MaxReceiveBufferPerStream:     64 << 10,
+	}
+	var stalled *kes.AuditStream
+	var err error
+	await(t, "subscribe to the audit log", 5*time.Second, func() { stalled, err = subscriber.AuditLog(ctx) })
+	if err != nil {
+		t.Fatalf("audit log: %v", err)
+	}
+	defer stalled.Close() // never read
+
+	// 2000 events of about 230 bytes, several times the buffers, from one
+	// goroutine: concurrent writers broke the stream before (see
+	// TestLogStreamConcurrentEvents) instead of filling it.
+	const Workers, Keys = 1, 2000
+	var created atomic.Int64
+	done := createKeys(ctx, t, client, Workers, Keys, &created)
+
+	last := int64(-1)
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(5 * time.Second):
+			n := created.Load()
+			if n == last {
+				t.Fatalf("key creation stalled after %d of %d keys", n, Workers*Keys)
+			}
+			last = n
+		}
 	}
 }

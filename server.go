@@ -1150,12 +1150,14 @@ func (s *Server) logError(resp *api.Response, req *api.Request) {
 	resp.WriteHeader(http.StatusOK)
 	resp.Flush() // the client gets the response now, not with the first event (fork note 07)
 
-	w := api.NewLogWriter(resp.ResponseWriter)
+	// The goroutines that log queue the events; this one writes them to
+	// the client (fork note 09).
+	sub := api.NewSubscriber()
 	errLog := s.state.Load().LogHandler
-	errLog.out.Add(w)
-	defer errLog.out.Remove(w)
+	errLog.out.Add(sub)
+	defer errLog.out.Remove(sub)
 
-	<-req.Context().Done()
+	sub.Serve(req.Context(), resp.ResponseWriter, api.NewLogWriter(resp.ResponseWriter))
 }
 
 func (s *Server) logAudit(resp *api.Response, req *api.Request) {
@@ -1163,10 +1165,12 @@ func (s *Server) logAudit(resp *api.Response, req *api.Request) {
 	resp.WriteHeader(http.StatusOK)
 	resp.Flush() // the client gets the response now, not with the first event (fork note 07)
 
-	w := https.FlushOnWrite(resp.ResponseWriter)
+	// The request goroutines queue the events; this one writes them to
+	// the client (fork note 09).
+	sub := api.NewSubscriber()
 	auditLog := s.state.Load().Audit
-	auditLog.out.Add(w)
-	defer auditLog.out.Remove(w)
+	auditLog.out.Add(sub)
+	defer auditLog.out.Remove(sub)
 
-	<-req.Context().Done()
+	sub.Serve(req.Context(), resp.ResponseWriter, https.FlushOnWrite(resp.ResponseWriter))
 }
