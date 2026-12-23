@@ -14,10 +14,17 @@ import (
 	"github.com/minio/kms-go/kes"
 )
 
+// createDelay is how long brokenKeyStore takes to create a key: longer than a
+// tick of the monotonic clock on Windows (15.6 ms by default), so the server
+// measures a response time of more than a millisecond on any OS.
+const createDelay = 20 * time.Millisecond
+
 // brokenKeyStore fails to create the key "broken", so the server logs an error.
+// Every create takes createDelay.
 type brokenKeyStore struct{ MemKeyStore }
 
 func (ks *brokenKeyStore) Create(ctx context.Context, name string, value []byte) error {
+	time.Sleep(createDelay)
 	if name == "broken" {
 		return errors.New("test key store: create refused")
 	}
@@ -70,9 +77,10 @@ func TestLogStreams(t *testing.T) {
 	if ev := audit.Event(); ev.APIPath != "/v1/key/create/my-key" || ev.StatusCode != 200 {
 		t.Fatalf("audit event: got path %q code %d", ev.APIPath, ev.StatusCode)
 	}
-	// In nanoseconds: a request takes at least a microsecond. In milliseconds
-	// a fast request was 0, read by kms-go as 0ns.
-	if rt := audit.Event().ResponseTime; rt < time.Microsecond || rt > time.Minute {
+	// In nanoseconds: the request takes createDelay, measured as at least a
+	// millisecond on any clock. In milliseconds it was 20, read by kms-go as
+	// 20ns.
+	if rt := audit.Event().ResponseTime; rt < time.Millisecond || rt > time.Minute {
 		t.Fatalf("audit event: response time %v", rt)
 	}
 
