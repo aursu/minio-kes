@@ -33,6 +33,20 @@ nanoseconds: `kes log --audit` would have shown `66ns` for 66 ms. It is now
 in nanoseconds, the unit of the only client (decision of 2026-12-22). No
 client could have depended on the old unit: the stream delivered nothing.
 
+## The unit of `keystore_latency` in `/v1/status`
+
+The comment on `keystore_latency` in `internal/api` said microseconds; the
+server sends milliseconds (`server.go`, `Milliseconds()`), rounded, at least
+1 ms. The comment now says milliseconds, and the unit stays (decision of
+2026-12-23). kms-go `Client.Status` decodes the field as a `time.Duration`,
+so a Go client reads 7 ms as 7 ns. Nothing we ship reads it: the `Latency`
+line of `kes status` is the CLI's own round trip (`cmd/kes/status.go`), and
+MinIO calls `Status` only to see whether the server answers
+(`internal/kms/kes.go`). Changing the unit would change the raw JSON for
+whoever reads `/v1/status` or `kes status --json` directly. The KES docs
+site still says microseconds; it is corrected with the docs for this
+release.
+
 ## Tests
 
 On the build host, `golang:1.27.5`:

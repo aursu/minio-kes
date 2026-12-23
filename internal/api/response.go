@@ -25,7 +25,7 @@ type StatusResponse struct {
 	HeapAlloc  uint64 `json:"mem_heap_used"`
 	StackAlloc uint64 `json:"mem_stack_used"`
 
-	KeyStoreLatency     int64 `json:"keystore_latency,omitempty"` // In microseconds
+	KeyStoreLatency     int64 `json:"keystore_latency,omitempty"` // In milliseconds (fork note 07)
 	KeyStoreUnreachable bool  `json:"keystore_unreachable,omitempty"`
 }
 
