@@ -51,5 +51,6 @@ commit.
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
 | 04 | [two upstream fixes: the `keys` of the config, Vault's status on a timeout](notes/04-upstream-vault-status-and-config-keys.md) |
 | 05 | [a policy rule with `*` before its end is refused](notes/05-policy-rule-wildcard.md) |
+| 06 | [self describe for every identity; the cache default for `unused`](notes/06-self-describe-and-cache-default.md) |
 | 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
 | 08 | [refused config sections, `--dev` on localhost, help texts, the sample config](notes/08-small-items-and-unsupported-sections.md) |

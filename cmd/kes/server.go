@@ -399,7 +399,7 @@ func configureCache(c *kes.CacheConfig) *kes.CacheConfig {
 		c.Expiry = 5 * time.Minute
 	}
 	if c.ExpiryUnused == 0 {
-		c.Expiry = 30 * time.Second
+		c.ExpiryUnused = 30 * time.Second // fork note 06: was assigned to Expiry
 	}
 	return c
 }

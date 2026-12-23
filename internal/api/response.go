@@ -113,13 +113,19 @@ type ListIdentitiesResponse struct {
 }
 
 // SelfDescribeIdentityResponse is the response sent to clients by the SelfDescribeIdentity API.
+//
+// The policy is flat, its name and rules at the top level: the shape kms-go's
+// Client.DescribeSelf decodes. A nested policy object failed to decode in every
+// client (fork note 06).
 type SelfDescribeIdentityResponse struct {
 	Identity  string    `json:"identity"`
 	IsAdmin   bool      `json:"admin,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by,omitempty"`
 
-	Policy *ReadPolicyResponse `json:"policy,omitempty"`
+	Policy string              `json:"policy,omitempty"`
+	Allow  map[string]struct{} `json:"allow,omitempty"`
+	Deny   map[string]struct{} `json:"deny,omitempty"`
 }
 
 // AuditLogEvent is sent to clients (as stream of events) when they subscribe to the AuditLog API.
