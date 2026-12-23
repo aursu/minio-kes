@@ -216,10 +216,9 @@ func (m *Metrics) Latency(h api.Handler) api.Handler {
 	})
 }
 
-// ErrorEventCounter returns an io.Writer that increments
-// the error event log counter on each write call.
-//
-// The returned io.Writer never returns an error on writes.
+// ErrorEventCounter returns an api.Handler whose response writer
+// increments the error event log counter on each write call and
+// passes the write on to the client.
 func (m *Metrics) ErrorEventCounter(h api.Handler) api.Handler {
 	return api.HandlerFunc(func(resp *api.Response, req *api.Request) {
 		resp.ResponseWriter = &eventCounterWriter{
@@ -230,10 +229,9 @@ func (m *Metrics) ErrorEventCounter(h api.Handler) api.Handler {
 	})
 }
 
-// AuditEventCounter returns an io.Writer that increments
-// the audit event log counter on each write call.
-//
-// The returned http.ResponseWriter never returns an error on writes.
+// AuditEventCounter returns an api.Handler whose response writer
+// increments the audit event log counter on each write call and
+// passes the write on to the client.
 func (m *Metrics) AuditEventCounter(h api.Handler) api.Handler {
 	return api.HandlerFunc(func(resp *api.Response, req *api.Request) {
 		resp.ResponseWriter = &eventCounterWriter{
@@ -254,9 +252,12 @@ var (
 	_ http.Flusher        = (*eventCounterWriter)(nil)
 )
 
+// Write counts the event and sends it to the client. It used to count
+// and drop it, so no subscriber of /v1/log/error or /v1/log/audit ever
+// received an event (fork note 07).
 func (w *eventCounterWriter) Write(p []byte) (int, error) {
 	w.metric.Inc()
-	return len(p), nil
+	return w.ResponseWriter.Write(p)
 }
 
 // Flush sends any buffered data to the client.

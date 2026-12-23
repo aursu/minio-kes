@@ -50,3 +50,4 @@ commit.
 | 02 | [release build: image, binaries, version, smoke test](notes/02-release-build.md) |
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
 | 05 | [a policy rule with `*` before its end is refused](notes/05-policy-rule-wildcard.md) |
+| 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
