@@ -50,3 +50,4 @@ commit.
 | 02 | [release build: image, binaries, version, smoke test](notes/02-release-build.md) |
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
 | 06 | [self describe for every identity; the cache default for `unused`](notes/06-self-describe-and-cache-default.md) |
+| 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
