@@ -1151,6 +1151,7 @@ func (s *Server) selfDescribeIdentity(resp *api.Response, req *api.Request) {
 func (s *Server) logError(resp *api.Response, req *api.Request) {
 	resp.Header().Set(headers.ContentType, headers.ContentTypeJSONLines)
 	resp.WriteHeader(http.StatusOK)
+	resp.Flush() // the client gets the response now, not with the first event (fork note 07)
 
 	w := api.NewLogWriter(resp.ResponseWriter)
 	errLog := s.state.Load().LogHandler
@@ -1163,6 +1164,7 @@ func (s *Server) logError(resp *api.Response, req *api.Request) {
 func (s *Server) logAudit(resp *api.Response, req *api.Request) {
 	resp.Header().Set(headers.ContentType, headers.ContentTypeJSONLines)
 	resp.WriteHeader(http.StatusOK)
+	resp.Flush() // the client gets the response now, not with the first event (fork note 07)
 
 	w := https.FlushOnWrite(resp.ResponseWriter)
 	auditLog := s.state.Load().Audit
