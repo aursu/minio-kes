@@ -17,7 +17,7 @@ of [aursu/minio](https://github.com/aursu/minio) and
 
 - **`fork`**: the fork's code. It starts at upstream's last release,
   `2025-03-12T09-35-18Z` (commit `3516828`). Upstream's commits after that
-  release were never released and are not in it.
+  release were never released; two of them are taken, see note 04.
 - **`master`**: upstream's `master` as archived, unchanged.
 - **Release tags** `<upstream release>.aursu.<N>`, e.g.
   `2025-03-12T09-35-18Z.aursu.1`: the upstream release the code is built from,
@@ -49,4 +49,5 @@ commit.
 | 01 | [CI baseline: Go 1.27.5, vulnerable modules updated, lint on golangci-lint v2](notes/01-ci-baseline.md) |
 | 02 | [release build: image, binaries, version, smoke test](notes/02-release-build.md) |
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
+| 04 | [two upstream fixes: the `keys` of the config, Vault's status on a timeout](notes/04-upstream-vault-status-and-config-keys.md) |
 | 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
