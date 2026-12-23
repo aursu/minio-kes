@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -207,9 +208,15 @@ func (f *File) Config(ctx context.Context) (*kes.Config, error) {
 				Identities: slices.Clone(policy.Identities),
 			}
 			for _, pattern := range policy.Allow {
+				if err := checkPolicyRule(name, pattern); err != nil {
+					return nil, err
+				}
 				p.Allow[pattern] = struct{}{}
 			}
 			for _, pattern := range policy.Deny {
+				if err := checkPolicyRule(name, pattern); err != nil {
+					return nil, err
+				}
 				p.Deny[pattern] = struct{}{}
 			}
 			policies[name] = p
@@ -233,6 +240,17 @@ func (f *File) Config(ctx context.Context) (*kes.Config, error) {
 		conf.Keys = keystore
 	}
 	return conf, nil
+}
+
+// checkPolicyRule refuses a rule with a '*' before its last character.
+// A rule matches a request path exactly, or as a prefix when it ends
+// with '*' (kms-go kes.Policy); any other '*' is a literal character,
+// so a deny rule written as a glob would deny nothing (fork note 05).
+func checkPolicyRule(policy, pattern string) error {
+	if i := strings.IndexByte(pattern, '*'); i >= 0 && i != len(pattern)-1 {
+		return fmt.Errorf("kesconf: policy '%s': rule '%s': '*' is allowed only as the last character, where it matches any path that starts with the rule", policy, pattern)
+	}
+	return nil
 }
 
 // TLSConfig is a structure that holds the TLS configuration
