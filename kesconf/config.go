@@ -406,6 +406,12 @@ func ymlToServerConfig(y *ymlFile) (*File, error) {
 func ymlToKeyStore(y *ymlFile) (KeyStore, error) {
 	var keystore KeyStore
 
+	// keystore.kes was parsed and never used: such a config failed with
+	// "no keystore specified" (fork note 08).
+	if y.KeyStore.KES != nil {
+		return nil, errors.New("kesconf: keystore 'kes' is not supported: a KES server cannot use another KES server as its key store")
+	}
+
 	// FS Keystore
 	if y.KeyStore.FS != nil {
 		if y.KeyStore.FS.Path.Value == "" {
