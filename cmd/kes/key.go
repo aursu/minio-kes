@@ -278,7 +278,7 @@ Options:
 
 Examples:
     $ kes key ls
-    $ kes key ls 'my-key*'
+    $ kes key ls my-key
 `
 
 func lsKeyCmd(args []string) {

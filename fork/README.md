@@ -51,3 +51,4 @@ commit.
 | 03 | [`kes update` from the fork's releases](notes/03-update-from-fork-releases.md) |
 | 04 | [two upstream fixes: the `keys` of the config, Vault's status on a timeout](notes/04-upstream-vault-status-and-config-keys.md) |
 | 07 | [the log streams `/v1/log/audit` and `/v1/log/error` deliver events](notes/07-log-streams.md) |
+| 08 | [refused config sections, `--dev` on localhost, help texts, the sample config](notes/08-small-items-and-unsupported-sections.md) |

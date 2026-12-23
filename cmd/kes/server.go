@@ -47,7 +47,8 @@ Options:
     --config <file>          Path to the KES server config file.
 
     --dev                    Start the KES server in development mode. The server
-                             uses a volatile in-memory key store.
+                             uses a volatile in-memory key store and listens on
+                             '127.0.0.1:7373' unless --addr is given.
 
     -h, --help               Show list of command-line options
 
@@ -57,14 +58,14 @@ It is a stateless, self-contained server that uses a separate key
 store as persistence layer. KES servers can be added or removed at
 any point in time to scale out infinitely.
 
-   Quick Start: https://github.com/minio/kes#quick-start
-   Docs:        https://min.io/docs/kes/
+   Quick Start: https://aursu.github.io/minio/kes/tutorials/getting-started/
+   Docs:        https://aursu.github.io/minio/kes/
 	
 Examples:
   1. Start a new KES server on '127.0.0.1:7373' in development mode.
      $ kes server --dev
 
-  2. Start a new KES server with a confg file on '127.0.0.1:7000'.
+  2. Start a new KES server with a config file on '127.0.0.1:7000'.
      $ kes server --addr :7000 --config ./kes/config.yml
 `
 
@@ -110,7 +111,7 @@ func serverCmd(args []string) {
 
 	if devFlag {
 		if addrFlag == "" {
-			addrFlag = "0.0.0.0:7373"
+			addrFlag = "127.0.0.1:7373" // dev mode: this host only (fork note 08)
 		}
 		if configFlag != "" {
 			cli.Fatal("'--config' flag is not supported in development mode")
@@ -207,7 +208,7 @@ func startServer(addrFlag, configFlag string) error {
 		}
 
 		fmt.Fprintln(buf)
-		fmt.Fprintf(buf, "%-33s https://min.io/docs/kes\n", blue.Render("Docs"))
+		fmt.Fprintf(buf, "%-33s https://aursu.github.io/minio/kes/\n", blue.Render("Docs"))
 
 		fmt.Fprintln(buf)
 		if _, err := hex.DecodeString(conf.Admin.String()); err == nil {
@@ -371,7 +372,7 @@ func startDevServer(addr string) error {
 		fmt.Fprintf(buf, "%-11s · https://%s\n", " ", net.JoinHostPort(ifaceIP.String(), port))
 	}
 	fmt.Fprintln(buf)
-	fmt.Fprintf(buf, "%-33s https://min.io/docs/kes\n", blue.Render("Docs"))
+	fmt.Fprintf(buf, "%-33s https://aursu.github.io/minio/kes/\n", blue.Render("Docs"))
 	fmt.Fprintln(buf)
 	fmt.Fprintf(buf, "%-33s %s\n", blue.Render("API Key"), apiKey.String())
 	fmt.Fprintf(buf, "%-33s %s\n", blue.Render("Admin"), apiKey.Identity())
