@@ -53,9 +53,12 @@ On the build host, `golang:1.27.5`:
 
 - `TestLogStreams` (`log_streams_test.go`): subscribes to both streams with
   the kms-go client, creates a key (an audit event with its path, code 200
-  and a response time between 1 µs and 1 min) and makes a test key store refuse another (an error event with its message).
+  and a response time between 1 ms and 1 min) and makes a test key store refuse another (an error event with its message).
   Each step fails after 5 s instead of hanging. On `fork` it fails at the
-  subscription: the call does not return.
+  subscription: the call does not return. The test key store takes 20 ms to
+  create a key: with a fast create the Windows runner measured a response
+  time of `0s` (its monotonic clock advances in timer ticks, 15.6 ms by
+  default) and the test failed at random (fixed 2026-12-23).
 - Live, this branch's binary, `curl` subscribed to both streams with the
   admin's certificate: a key created gives
   `{"time":…,"request":{"ip":"127.0.0.1","path":"/v1/key/create/my-key",…},"response":{"code":200,…}}`
