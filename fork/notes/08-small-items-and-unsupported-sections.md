@@ -63,6 +63,15 @@ with the `tls.proxy` section replaced by a comment that it is refused. The
 sample is a reference that lists every key store; it is not meant to load
 as it is.
 
+**Brought to aursu.2 (2026-12-23).** The text was written against
+`aursu.1` before #2, #4 and #5 were merged, and the independent review of
+the release found it out of date. Its comments now say what aursu.2 does:
+`keys:` creates the keys at start and on reload (with a note for several
+servers on one key store), `unused` defaults to 30 seconds, a rule with
+`*` before its end is refused, the log streams deliver events at the
+levels of `log.error` and `log.audit`, and an audit event is written per
+key created, imported or deleted, not per request.
+
 ## Tests
 
 On the build host, `golang:1.27.5`:
